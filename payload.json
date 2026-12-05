@@ -1,0 +1,21 @@
+{
+  "title": "היום שלנו",
+  "updated_at": "5.12.2026 07:00 Asia/Jerusalem",
+  "parcels": {
+    "label": "חבילות",
+    "value": "?",
+    "detail": "FedEx נמסרה · Bar2Door בתיאום"
+  },
+  "weather": {
+    "label": "מזג אוויר · רמת גן",
+    "value": "13°–16°",
+    "detail": "ממטרים בבוקר",
+    "rain": "גשם: 73–98% עד 07:00"
+  },
+  "wolt": {
+    "label": "קרדיט Wolt",
+    "value": "₪0.00",
+    "detail": "נבדק: 5.12"
+  },
+  "mode": "infographic"
+}
