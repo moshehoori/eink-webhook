@@ -108,4 +108,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           RUN_NUMBER: ${{ github.run_number }}
-        run: gh issue close "$ISSUE_NUMBER" --comment "Rendered (run #$RUN_NUMBER)."
+        run: |
+          printf 'Rendered (run #%s).\n' "$RUN_NUMBER" > "$RUNNER_TEMP/close-comment.md"
+          gh issue close "$ISSUE_NUMBER" --comment-file "$RUNNER_TEMP/close-comment.md"
