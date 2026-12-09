@@ -171,4 +171,4 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           COMMENT="Rendered (run #${RUN_NUMBER})."
-          gh issue close "$ISSUE_NUMBER" --comment "$COMMENT"
+          gh issue close "$ISSUE_NUMBER" --comment "$COMMENT" --reason completed
