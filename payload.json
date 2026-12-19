@@ -1,0 +1,21 @@
+{
+  "title": "היום שלנו",
+  "updated_at": "19.12.2026 07:00 Asia/Jerusalem",
+  "parcels": {
+    "label": "חבילות",
+    "value": "?",
+    "detail": "אמזון? 17.12 · RM בדרך 19.12"
+  },
+  "weather": {
+    "label": "מזג אוויר · רמת גן",
+    "value": "6°–18°",
+    "detail": "מעונן חלקית",
+    "rain": "סיכוי לגשם: 0% היום"
+  },
+  "wolt": {
+    "label": "קרדיט Wolt",
+    "value": "₪0.00",
+    "detail": "נבדק: 19.12"
+  },
+  "mode": "infographic"
+}
