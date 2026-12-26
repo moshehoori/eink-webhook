@@ -1,0 +1,21 @@
+{
+  "title": "היום שלנו",
+  "updated_at": "26.12.2026 06:53 Asia/Jerusalem",
+  "parcels": {
+    "label": "חבילות לאיסוף",
+    "value": "?",
+    "detail": "אמזון?20.12 · AE×2 בדרך · 26.12"
+  },
+  "weather": {
+    "label": "מזג אוויר · רמת גן",
+    "value": "14°–20°",
+    "detail": "מעונן ברוב היום",
+    "rain": "גשם: עד 18% ב־13:00"
+  },
+  "wolt": {
+    "label": "קרדיט Wolt",
+    "value": "₪0.00",
+    "detail": "נבדק: 26.12"
+  },
+  "mode": "infographic"
+}
