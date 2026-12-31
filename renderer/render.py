@@ -13,8 +13,12 @@ import re
 import sys
 import time
 import unicodedata
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 from bidi.algorithm import get_display
 from PIL import Image, ImageDraw, ImageFont
@@ -23,12 +27,58 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import webhook_server as ws
 
 SIZES = {"dashboard.png": (792, 528), "dashboard-portrait.png": (528, 792)}
+JERUSALEM = ZoneInfo("Asia/Jerusalem")
+HEBCAL_SHABBAT_URL = "https://www.hebcal.com/shabbat"
+RAMAT_GAN_GEONAME_ID = 293788
 EMOJI = {"📦": "box", "✉": "mail", "📬": "mail", "📮": "mail", "🕒": "clock",
          "⏰": "clock", "⌛": "clock", "⏳": "clock", "✅": "check", "✔": "check",
          "☑": "check", "★": "star", "⭐": "star", "⚠": "alert", "❤": "heart",
          "♥": "heart", "📈": "chart", "📊": "chart", "🏠": "home"}
 TOKENS = {chr(0x2300 + i): name for i, name in enumerate(dict.fromkeys(EMOJI.values()))}
 ICONS = {name: token for token, name in TOKENS.items()}
+
+
+def shabbat_data_for_date(today=None, opener=urlopen):
+    """Fetch only today's Ramat Gan Shabbat time on Friday or Saturday."""
+    today = today or datetime.now(JERUSALEM).date()
+    if today.weekday() not in (4, 5):
+        return None
+    kind = "candles" if today.weekday() == 4 else "havdalah"
+    label = "כניסת שבת" if kind == "candles" else "יציאת שבת"
+    unavailable = {"label": label, "value": "לא זמין", "detail": "רמת גן · Hebcal", "kind": kind}
+    params = urlencode({
+        "cfg": "json", "geonameid": RAMAT_GAN_GEONAME_ID,
+        "gy": today.year, "gm": today.month, "gd": today.day,
+        "M": "on", "leyning": "off", "i": "on",
+    })
+    request = Request(
+        f"{HEBCAL_SHABBAT_URL}?{params}",
+        headers={"Accept": "application/json", "User-Agent": "eink-webhook"},
+    )
+    try:
+        with opener(request, timeout=8) as response:
+            result = json.loads(response.read(256_000))
+        location = result.get("location", {})
+        if (int(location.get("geonameid", -1)) != RAMAT_GAN_GEONAME_ID
+                or location.get("tzid") != "Asia/Jerusalem"):
+            return unavailable
+        matches = []
+        for item in result.get("items", []):
+            if item.get("category") != kind or not isinstance(item.get("date"), str):
+                continue
+            event_time = datetime.fromisoformat(item["date"].replace("Z", "+00:00"))
+            if event_time.tzinfo is None:
+                continue
+            event_time = event_time.astimezone(JERUSALEM)
+            if event_time.date() == today:
+                matches.append(event_time)
+        if len(matches) != 1:
+            return unavailable
+        return {"label": label, "value": matches[0].strftime("%H:%M"), "detail": "רמת גן · Hebcal", "kind": kind}
+    except Exception as exc:
+        # Never fall back to a cached or guessed time if the live source fails.
+        print(f"Hebcal Shabbat lookup failed ({type(exc).__name__})", file=sys.stderr)
+        return unavailable
 
 
 @lru_cache(maxsize=96)
@@ -306,12 +356,20 @@ def draw_infographic(data, w, h):
     parcels = data.get("parcels", {})
     weather = data.get("weather", {})
     wolt = data.get("wolt", {})
+    shabbat = data.get("shabbat")
     required = [(parcels,"label","value","detail"),
                 (weather,"label","value","detail","rain"),(wolt,"label","value")]
     if any(not all(isinstance(o.get(k),str) and o[k] for k in keys) for o,*keys in required):
         raise ValueError("infographic needs parcels/weather/wolt labels and values")
     if trip is not None and not all(isinstance(trip.get(k),str) and trip[k] for k in ("label","value","detail")):
         raise ValueError("trip tile must have label, value, and detail")
+    if shabbat is not None:
+        if trip is not None:
+            raise ValueError("trip and shabbat tiles cannot be combined")
+        if (not isinstance(shabbat, dict)
+                or not all(isinstance(shabbat.get(k), str) and shabbat[k] for k in ("label", "value", "detail"))
+                or shabbat.get("kind") not in ("candles", "havdalah")):
+            raise ValueError("shabbat tile needs a label, value, detail, and valid kind")
     if min(w,h) < 320:
         raise ValueError("infographic needs at least 320 pixels per side")
     canvas=Image.new("L",(w,h),255); d=ImageDraw.Draw(canvas)
@@ -384,6 +442,64 @@ def draw_infographic(data, w, h):
         d.line((cx-38*s,cy-20*s,cx+26*s,cy-20*s),fill=0,width=max(3,int(5*s)))
         d.rounded_rectangle((cx+5*s,cy-10*s,cx+52*s,cy+19*s),radius=max(4,int(7*s)),fill=255,outline=0,width=max(3,int(5*s)))
         d.ellipse((cx+18*s,cy-1*s,cx+26*s,cy+7*s),fill=0)
+    if shabbat is not None:
+        head_size=30 if portrait else 35
+        draw_text(d,data.get("title","היום שלנו"),(margin,6,w-margin-46,header_h-3),head_size,True,"right")
+        sx=w-margin-22; sy=21 if not portrait else 17
+        for dx,dy in [(0,0),(14,0),(0,14),(14,14)]:
+            d.rectangle((sx+dx-4,sy+dy-4,sx+dx+3,sy+dy+3),outline=0,width=2)
+        d.line((margin,header_h-10,w-margin,header_h-10),fill=0,width=2)
+        card_h=(bottom-header_h-gap)//2
+        cards={"parcels":(margin,header_h,margin+cw,header_h+card_h),
+               "weather":(margin+cw+gap,header_h,w-margin,header_h+card_h),
+               "shabbat":(margin,header_h+card_h+gap,margin+cw,bottom),
+               "wolt":(margin+cw+gap,header_h+card_h+gap,w-margin,bottom)}
+        for box in cards.values():
+            d.rounded_rectangle(box,radius=16,fill=255,outline=0,width=3)
+
+        b=cards["parcels"]
+        parcels_icon(b[0]+49,b[1]+82,72 if portrait else 82)
+        draw_text(d,title(parcels),(b[0]+73,b[1]+8,b[2]-10,b[1]+42),23 if portrait else 26,True,"right")
+        draw_text(d,value(parcels),(b[0]+76,b[1]+46,b[2]-10,b[1]+112),56 if portrait else 68,True,"center")
+        draw_text(d,detail(parcels),(b[0]+8,b[3]-31,b[2]-8,b[3]-7),17 if portrait else 19,True,"center")
+
+        b=cards["weather"]
+        weather_icon(b[0]+45,b[1]+78,58 if portrait else 68,"גשם" in detail(weather))
+        draw_text(d,title(weather),(b[0]+8,b[1]+8,b[2]-10,b[1]+42),22 if portrait else 24,True,"right")
+        draw_text(d,value(weather),(b[0]+65,b[1]+45,b[2]-8,b[1]+100),40 if portrait else 48,True,"center")
+        draw_text(d,detail(weather),(b[0]+64,b[1]+101,b[2]-8,b[1]+134),18 if portrait else 20,True,"center")
+        draw_text(d,detail(weather,"rain"),(b[0]+8,b[3]-31,b[2]-8,b[3]-7),15 if portrait else 17,True,"center")
+
+        b=cards["shabbat"]
+        draw_text(d,title(shabbat),(b[0]+8,b[1]+9,b[2]-8,b[1]+43),25 if portrait else 27,True,"center")
+        draw_text(d,value(shabbat),(b[0]+8,b[1]+48,b[2]-8,b[1]+113),58 if portrait else 64,True,"center")
+        icon_size=48 if portrait else 42
+        if shabbat["kind"] == "candles":
+            cx=(b[0]+b[2])/2; cy=b[3]-62; s=icon_size/48; stroke=max(2,round(3*s))
+            for dx in (-10*s,10*s):
+                d.rectangle((cx+dx-5*s,cy-5*s,cx+dx+5*s,cy+22*s),outline=0,width=stroke)
+                d.line((cx+dx,cy-5*s,cx+dx,cy-11*s),fill=0,width=stroke)
+                d.ellipse((cx+dx-3*s,cy-20*s,cx+dx+3*s,cy-11*s),fill=0)
+            d.line((cx-20*s,cy+24*s,cx+20*s,cy+24*s),fill=0,width=stroke)
+        else:
+            icon(d,"star",(b[0]+b[2]-icon_size)/2,b[3]-62-icon_size/2,icon_size)
+        draw_text(d,detail(shabbat),(b[0]+8,b[3]-31,b[2]-8,b[3]-7),18 if portrait else 19,True,"center")
+
+        b=cards["wolt"]
+        if portrait:
+            draw_text(d,title(wolt),(b[0]+8,b[1]+16,b[2]-8,b[1]+52),24,True,"center")
+            draw_text(d,value(wolt),(b[0]+8,b[1]+64,b[2]-8,b[1]+126),44,True,"center")
+            wallet_icon((b[0]+b[2])/2,b[1]+205,82)
+            if detail(wolt):
+                draw_text(d,detail(wolt),(b[0]+8,b[3]-34,b[2]-8,b[3]-8),16,True,"center")
+        else:
+            wallet_icon(b[0]+49,(b[1]+b[3])/2,74)
+            draw_text(d,title(wolt),(b[0]+91,b[1]+20,b[2]-10,b[1]+53),26,True,"right")
+            draw_text(d,value(wolt),(b[0]+91,b[1]+58,b[2]-10,b[1]+119),46,True,"center")
+            if detail(wolt):
+                draw_text(d,detail(wolt),(b[0]+76,b[3]-31,b[2]-8,b[3]-7),17,True,"center")
+        return canvas.point(lambda p:255 if p>=128 else 0).convert("1")
+
     # An expired one-time tile can be omitted. Keep the remaining cards balanced
     # rather than leaving a misleading empty quarter or reusing stale text.
     if trip is None:
@@ -598,6 +714,12 @@ def main():
     if len(sys.argv)!=3:sys.exit(__doc__)
     src,out=sys.argv[1:]
     with open(src,"rb") as f:payload=ws.parse_body(f.read())
+    if isinstance(payload, dict) and str(payload.get("mode", "")).strip().lower() == "infographic":
+        payload=dict(payload)
+        payload.pop("shabbat", None)
+        shabbat=shabbat_data_for_date()
+        if shabbat is not None:
+            payload["shabbat"]=shabbat
     os.makedirs(out,exist_ok=True)
     received=time.time();count=int(os.environ.get("RUN_NUMBER","0") or 0)
     for name,(w,h) in SIZES.items():render_payload(payload,w,h,received,count).save(os.path.join(out,name))

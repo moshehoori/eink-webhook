@@ -152,7 +152,10 @@ requires the owner's explicit public-sharing approval.
 
 ## Daily infographic
 
-The daily screen has three large Hebrew RTL tiles on a white background: uncollected parcels, Ramat Gan weather, and Wolt credit. The expired Budapest countdown was removed. It renders `dashboard.png` (792×528 landscape) and `dashboard-portrait.png` (528×792 portrait). Data is in `data/infographic.json`; use `{"mode":"infographic"}` or the same fields inline under `infographic`.
+The daily screen has three large Hebrew RTL tiles on weekdays: uncollected parcels, Ramat Gan weather, and Wolt credit. On Friday and Saturday, a fourth tile shows that day's Ramat Gan Shabbat time. The expired Budapest countdown was removed. It renders `dashboard.png` (792×528 landscape) and `dashboard-portrait.png` (528×792 portrait). Data is in `data/infographic.json`; use `{"mode":"infographic"}` or the same fields inline under `infographic`.
+
+The Friday/Saturday Shabbat time tile is generated during rendering from the
+[Hebcal Shabbat API](https://www.hebcal.com/home/197/shabbat-times-rest-api), using the exact current date in `Asia/Jerusalem` and Ramat Gan's GeoNames ID (`293788`). Friday renders select only that day's candle-lighting event; Saturday renders select only that day's Havdalah event. The tile credits Hebcal. If a live response cannot verify the expected city, date, and event, the tile says `לא זמין` rather than using a cached or guessed time. Friday candle lighting uses Hebcal's Israel default (20 minutes before sunset), and Havdalah uses its nightfall (`M=on`) calculation.
 
 Each daily update refreshes:
 

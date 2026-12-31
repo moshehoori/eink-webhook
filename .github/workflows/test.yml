@@ -15,3 +15,4 @@ jobs:
           python-version: "3.12"
       - run: pip install -q -r requirements.txt
       - run: python -m unittest -v renderer/test_webhook_server.py
+      - run: PYTHONPATH=renderer python -m unittest -v renderer/test_shabbat.py
