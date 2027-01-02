@@ -1,0 +1,27 @@
+{
+  "title": "היום שלנו",
+  "updated_at": "02.01.2027 06:46 Asia/Jerusalem",
+  "parcels": {
+    "label": "חבילות",
+    "value": "1",
+    "detail": "דואר: הגיעה ליחידה · 31.12"
+  },
+  "weather": {
+    "label": "מזג אוויר · רמת גן",
+    "value": "6°–20°",
+    "detail": "מעונן",
+    "rain": "גשם: 0% כל היום"
+  },
+  "wolt": {
+    "label": "קרדיט Wolt",
+    "value": "₪100.00",
+    "detail": "נבדק: 2.1"
+  },
+  "mode": "infographic",
+  "shabbat": {
+    "label": "יציאת שבת",
+    "value": "17:27",
+    "detail": "רמת גן · Hebcal",
+    "kind": "havdalah"
+  }
+}
